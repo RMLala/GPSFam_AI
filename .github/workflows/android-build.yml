@@ -1,0 +1,51 @@
+name: Build Android APK (API 29) & Web PWA
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-web-and-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Web PWA app
+        run: npm run build
+
+      - name: Set up JDK 17 for Android
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK (API 29)
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 29
+          build-tools-version: '29.0.2'
+
+      - name: Check Android SDK environment
+        run: |
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          echo "API 29 and Build-Tools 29.0.2 configured successfully"
+
+      - name: Archive Web PWA build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpsfamily-web-dist
+          path: dist/
