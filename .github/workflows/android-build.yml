@@ -1,4 +1,4 @@
-name: Build Android APK (API 29) & Web PWA
+name: Build Android APK & Web PWA
 
 on:
   push:
@@ -8,43 +8,56 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-web-and-android:
+  build:
+    name: Build Web App & Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v1
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          bun-version: latest
+          node-version: 20
+          cache: 'npm'
 
-      - name: Install dependencies with Bun
-        run: bun install --frozen-lockfile || bun install
-
-      - name: Build Web PWA app
-        run: bun run build
-
-      - name: Set up JDK 17 for Android
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
 
-      - name: Set up Android SDK (API 29)
-        uses: android-actions/setup-android@v3
-        with:
-          api-level: 29
-          build-tools-version: '29.0.2'
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
 
-      - name: Check Android SDK environment
+      - name: Build Web App
+        run: npm run build
+
+      - name: Sync Capacitor Android
+        run: npx cap copy android
+
+      - name: Accept Android SDK licenses
         run: |
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          echo "API 29 and Build-Tools 29.0.2 configured successfully"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Archive Web PWA build artifacts
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./android/gradlew
+
+      - name: Build Android Debug APK
+        working-directory: ./android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: gpsfamily-web-dist
+          name: GPSFamily-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Web PWA Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPSFamily-Web-PWA
           path: dist/
