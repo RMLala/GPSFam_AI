@@ -1,0 +1,540 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net (default deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || ('phone_number' in request.auth.token && request.auth.token.phone_number is string && request.auth.token.phone_number.size() >= 6)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidLatLng(lat, lng) {
+      return lat is number && lat >= -90 && lat <= 90 && lng is number && lng >= -180 && lng <= 180;
+    }
+
+    function isCircleMember(circleId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/circles/$(circleId)/members/$(request.auth.uid));
+    }
+
+    function isCircleOwner(circleId) {
+      return isCircleMember(circleId) &&
+        get(/databases/$(database)/documents/circles/$(circleId)/members/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    function isCoAdmin(circleId) {
+      return isCircleMember(circleId) &&
+        get(/databases/$(database)/documents/circles/$(circleId)/members/$(request.auth.uid)).data.role == 'co_admin';
+    }
+
+    function isPrivileged(circleId) {
+      return isCircleOwner(circleId) || isCoAdmin(circleId);
+    }
+
+    function isLocationLockedForCurrentUser(circleId) {
+      return ('lockLocationSharing' in get(/databases/$(database)/documents/circles/$(circleId)).data)
+        && get(/databases/$(database)/documents/circles/$(circleId)).data.lockLocationSharing == true
+        && get(/databases/$(database)/documents/circles/$(circleId)).data.ownerId != request.auth.uid;
+    }
+
+    function isLeavePreventedForCurrentUser(circleId) {
+      return ('preventMemberLeave' in get(/databases/$(database)/documents/circles/$(circleId)).data)
+        && get(/databases/$(database)/documents/circles/$(circleId)).data.preventMemberLeave == true
+        && get(/databases/$(database)/documents/circles/$(circleId)).data.ownerId != request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'activeCircleId', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('activeCircleId' in data) || (data.activeCircleId is string && data.activeCircleId.size() <= 128 && data.activeCircleId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('notificationsEnabled' in data) || data.notificationsEnabled is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['email', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMembership(data, circleId) {
+      return data.keys().hasAll(['circleId', 'circleName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['circleId', 'circleName', 'role', 'joinedAt'])
+        && data.circleId is string && data.circleId == circleId && isValidId(data.circleId)
+        && data.circleName is string && data.circleName.size() >= 1 && data.circleName.size() <= 60
+        && data.role in ['owner', 'member']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidCircle(data, circleId) {
+      return data.keys().hasAll(['id', 'name', 'inviteCode', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'inviteCode', 'ownerId', 'lockLocationSharing', 'preventMemberLeave', 'requireAdminForSignOut', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == circleId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && isValidInviteCode(data.inviteCode)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && (!('lockLocationSharing' in data) || data.lockLocationSharing is bool)
+        && (!('preventMemberLeave' in data) || data.preventMemberLeave is bool)
+        && (!('requireAdminForSignOut' in data) || data.requireAdminForSignOut is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCircleInvite(data, inviteCode) {
+      return data.keys().hasAll(['inviteCode', 'circleId', 'circleName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['inviteCode', 'circleId', 'circleName', 'ownerId', 'createdAt'])
+        && isValidInviteCode(data.inviteCode) && data.inviteCode == inviteCode
+        && data.circleId is string && isValidId(data.circleId)
+        && data.circleName is string && data.circleName.size() >= 2 && data.circleName.size() <= 60
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMember(data, memberUid) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'color', 'joinCode', 'sharingEnabled', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'phoneNumber', 'role', 'color', 'joinCode', 'sharingEnabled',
+          'lat', 'lng', 'accuracy', 'heading', 'batteryLevel', 'statusMessage',
+          'ringRequestedAt', 'ringRequestedBy', 'appLocked', 'appLockMessage', 'pingRequestedAt',
+          'lastLocationAt', 'joinedAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == memberUid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30 && data.phoneNumber.matches('^[+0-9 ()\\-]*$')))
+        && data.role in ['owner', 'co_admin', 'member']
+        && data.color is string && data.color.matches('^#[0-9A-Fa-f]{6}$')
+        && isValidInviteCode(data.joinCode)
+        && data.sharingEnabled is bool
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100000))
+        && (!('heading' in data) || (data.heading is number && data.heading >= 0 && data.heading <= 360))
+        && (!('batteryLevel' in data) || (data.batteryLevel is number && data.batteryLevel >= 0 && data.batteryLevel <= 100))
+        && (!('statusMessage' in data) || (data.statusMessage is string && data.statusMessage.size() <= 140))
+        && (!('ringRequestedAt' in data) || data.ringRequestedAt is timestamp)
+        && (!('ringRequestedBy' in data) || (data.ringRequestedBy is string && data.ringRequestedBy.size() <= 80))
+        && (!('appLocked' in data) || data.appLocked is bool)
+        && (!('appLockMessage' in data) || (data.appLockMessage is string && data.appLockMessage.size() <= 140))
+        && (!('pingRequestedAt' in data) || data.pingRequestedAt is timestamp)
+        && (!('lastLocationAt' in data) || data.lastLocationAt is timestamp)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCircleContact(data, contactId) {
+      return data.keys().hasAll(['id', 'label', 'phone', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'label', 'phone', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == contactId && isValidId(data.id)
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 60
+        && data.phone is string && data.phone.size() >= 2 && data.phone.size() <= 30 && data.phone.matches('^[+0-9 ()\\-]+$')
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlace(data, placeId) {
+      return data.keys().hasAll([
+          'id', 'name', 'category', 'lat', 'lng', 'radiusMeters',
+          'notifyOnEnter', 'notifyOnExit', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'category', 'address', 'lat', 'lng', 'radiusMeters',
+          'notifyOnEnter', 'notifyOnExit', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == placeId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && data.category in ['home', 'school', 'work', 'sport', 'other']
+        && (!('address' in data) || (data.address is string && data.address.size() <= 200))
+        && isValidLatLng(data.lat, data.lng)
+        && data.radiusMeters is number && data.radiusMeters >= 50 && data.radiusMeters <= 5000
+        && data.notifyOnEnter is bool
+        && data.notifyOnExit is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data, eventId) {
+      return data.keys().hasAll(['id', 'type', 'actorUid', 'actorName', 'message', 'resolved', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'type', 'actorUid', 'actorName', 'message',
+          'placeId', 'placeName', 'lat', 'lng', 'resolved', 'resolvedBy', 'resolvedAt', 'createdAt'
+        ])
+        && data.id is string && data.id == eventId && isValidId(data.id)
+        && data.type in ['checkin', 'sos', 'status', 'zone_enter', 'zone_exit']
+        && data.actorUid is string && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 240
+        && (!('placeId' in data) || (data.placeId is string && data.placeId.size() <= 128 && data.placeId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('placeName' in data) || (data.placeName is string && data.placeName.size() <= 60))
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && data.resolved is bool
+        && (!('resolvedBy' in data) || (data.resolvedBy is string && data.resolvedBy.size() <= 128 && data.resolvedBy.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRequest(data, requestId) {
+      return data.keys().hasAll(['id', 'type', 'requesterUid', 'requesterName', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'type', 'requesterUid', 'requesterName', 'status', 'decidedBy', 'createdAt', 'decidedAt'])
+        && data.id is string && data.id == requestId && isValidId(data.id)
+        && data.type in ['sign_out', 'clear_location']
+        && data.requesterUid is string && isValidId(data.requesterUid)
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 80
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('decidedBy' in data) || (data.decidedBy is string && data.decidedBy.size() <= 128 && data.decidedBy.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('decidedAt' in data) || data.decidedAt is timestamp)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMessage(data, messageId) {
+      return data.keys().hasAll(['id', 'senderUid', 'senderName', 'senderColor', 'kind', 'text', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'senderUid', 'senderName', 'senderColor', 'kind', 'text',
+          'targetUid', 'targetName', 'lat', 'lng', 'placeName', 'createdAt'
+        ])
+        && data.id is string && data.id == messageId && isValidId(data.id)
+        && data.senderUid is string && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.senderColor is string && data.senderColor.matches('^#[0-9A-Fa-f]{6}$')
+        && data.kind in ['text', 'where_are_you', 'location_ping']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+        && (!('targetUid' in data) || (data.targetUid is string && data.targetUid.size() <= 128 && data.targetUid.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('targetName' in data) || (data.targetName is string && data.targetName.size() <= 80))
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && (!('placeName' in data) || (data.placeName is string && data.placeName.size() <= 60))
+        && data.createdAt is timestamp;
+    }
+
+    // --- Users (strictly owner-scoped) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'activeCircleId', 'notificationsEnabled', 'updatedAt']);
+      allow delete: if false;
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && docId == 'info' && request.auth.uid == userId;
+        allow list: if false;
+        allow create, update: if isVerified() && isValidId(userId) && docId == 'info' && request.auth.uid == userId
+          && isValidUserPrivateInfo(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // User's own memberships list (for secure discovery of circles)
+      match /memberships/{circleId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(circleId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create: if isVerified() && isValidId(userId) && isValidId(circleId) && request.auth.uid == userId
+          && isValidMembership(incoming(), circleId)
+          && incoming().joinedAt == request.time
+          && existsAfter(/databases/$(database)/documents/circles/$(circleId)/members/$(userId));
+        allow update: if isVerified() && isValidId(userId) && isValidId(circleId) && request.auth.uid == userId
+          && isValidMembership(incoming(), circleId)
+          && incoming().circleId == existing().circleId
+          && (
+            (incoming().role == existing().role
+              && incoming().joinedAt == existing().joinedAt
+              && incoming().diff(existing()).affectedKeys().hasOnly(['circleName']))
+            ||
+            (incoming().role == 'member'
+              && incoming().joinedAt == request.time
+              && existsAfter(/databases/$(database)/documents/circles/$(circleId)/members/$(userId))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['circleName', 'role', 'joinedAt']))
+          );
+        allow delete: if isVerified() && isValidId(userId) && isValidId(circleId) && request.auth.uid == userId
+          && (!isCircleMember(circleId) || !isLeavePreventedForCurrentUser(circleId));
+      }
+    }
+
+    // --- Circle Invites (exact-code lookup only, never listable) ---
+    match /circleInvites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+      allow create: if isVerified() && isValidInviteCode(inviteCode)
+        && isValidCircleInvite(incoming(), inviteCode)
+        && incoming().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/circles/$(incoming().circleId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerified() && isValidInviteCode(inviteCode)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // --- Circles ---
+    match /circles/{circleId} {
+      allow get: if isValidId(circleId) && isCircleMember(circleId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(circleId)
+        && isValidCircle(incoming(), circleId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/circles/$(circleId)/members/$(request.auth.uid));
+      allow update: if isVerified() && isValidId(circleId)
+        && isValidCircle(incoming(), circleId)
+        && isCircleOwner(circleId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().inviteCode == existing().inviteCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'lockLocationSharing', 'preventMemberLeave', 'requireAdminForSignOut', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(circleId) && isCircleOwner(circleId);
+
+      // --- Members ---
+      match /members/{memberUid} {
+        allow get: if isValidId(circleId) && isValidId(memberUid) && isCircleMember(circleId);
+        allow list: if isValidId(circleId) && isCircleMember(circleId);
+        allow create: if isVerified() && isValidId(circleId) && isValidId(memberUid)
+          && request.auth.uid == memberUid
+          && isValidMember(incoming(), memberUid)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().role == 'owner'
+              && getAfter(/databases/$(database)/documents/circles/$(circleId)).data.ownerId == request.auth.uid)
+            ||
+            (incoming().role == 'member'
+              && exists(/databases/$(database)/documents/circleInvites/$(incoming().joinCode))
+              && get(/databases/$(database)/documents/circleInvites/$(incoming().joinCode)).data.circleId == circleId)
+          );
+        allow update: if isVerified() && isValidId(circleId) && isValidId(memberUid)
+          && isValidMember(incoming(), memberUid)
+          && isCircleMember(circleId)
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().joinCode == existing().joinCode
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && (
+            (request.auth.uid == memberUid
+              && (!isLocationLockedForCurrentUser(circleId)
+                || (incoming().sharingEnabled == true
+                  && (!('lat' in existing()) || ('lat' in incoming()))
+                  && (!('lng' in existing()) || ('lng' in incoming()))))
+              && (!('lastLocationAt' in incoming()) || incoming().lastLocationAt == request.time || (('lastLocationAt' in existing()) && incoming().lastLocationAt == existing().lastLocationAt))
+              && (!('ringRequestedAt' in incoming()) || (('ringRequestedAt' in existing()) && incoming().ringRequestedAt == existing().ringRequestedAt))
+              && (!('ringRequestedBy' in incoming()) || (('ringRequestedBy' in existing()) && incoming().ringRequestedBy == existing().ringRequestedBy))
+              && (!('pingRequestedAt' in incoming()) || (('pingRequestedAt' in existing()) && incoming().pingRequestedAt == existing().pingRequestedAt))
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'photoURL', 'phoneNumber', 'color', 'sharingEnabled',
+                'lat', 'lng', 'accuracy', 'heading', 'batteryLevel', 'statusMessage',
+                'ringRequestedAt', 'ringRequestedBy', 'pingRequestedAt',
+                'lastLocationAt', 'updatedAt'
+              ]))
+            ||
+            (isPrivileged(circleId)
+              && incoming().sharingEnabled == false
+              && !('lat' in incoming())
+              && !('lng' in incoming())
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'sharingEnabled', 'lat', 'lng', 'accuracy', 'heading', 'lastLocationAt', 'updatedAt'
+              ]))
+            ||
+            (isPrivileged(circleId)
+              && (!('ringRequestedAt' in incoming()) || incoming().ringRequestedAt == request.time || (('ringRequestedAt' in existing()) && incoming().ringRequestedAt == existing().ringRequestedAt))
+              && (!('pingRequestedAt' in incoming()) || incoming().pingRequestedAt == request.time || (('pingRequestedAt' in existing()) && incoming().pingRequestedAt == existing().pingRequestedAt))
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'phoneNumber', 'appLocked', 'appLockMessage',
+                'ringRequestedAt', 'ringRequestedBy', 'pingRequestedAt', 'updatedAt'
+              ]))
+            ||
+            (isCircleOwner(circleId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(circleId) && isValidId(memberUid)
+          && (
+            isCircleOwner(circleId)
+            || (request.auth.uid == memberUid && !isLeavePreventedForCurrentUser(circleId))
+          );
+      }
+
+      // --- Customizable Official Emergency Numbers (admin-managed) ---
+      match /emergencyNumbers/{contactId} {
+        allow get: if isValidId(circleId) && isValidId(contactId) && isCircleMember(circleId);
+        allow list: if isValidId(circleId) && isCircleMember(circleId);
+        allow create: if isVerified() && isValidId(circleId) && isValidId(contactId)
+          && isValidCircleContact(incoming(), contactId)
+          && isPrivileged(circleId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(circleId) && isValidId(contactId)
+          && isValidCircleContact(incoming(), contactId)
+          && isPrivileged(circleId)
+          && incoming().id == existing().id
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'phone', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(circleId) && isValidId(contactId)
+          && isPrivileged(circleId);
+      }
+
+      // --- Additional Family / Emergency Contacts ---
+      match /contacts/{contactId} {
+        allow get: if isValidId(circleId) && isValidId(contactId) && isCircleMember(circleId);
+        allow list: if isValidId(circleId) && isCircleMember(circleId);
+        allow create: if isVerified() && isValidId(circleId) && isValidId(contactId)
+          && isValidCircleContact(incoming(), contactId)
+          && isCircleMember(circleId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(circleId) && isValidId(contactId)
+          && isValidCircleContact(incoming(), contactId)
+          && (isPrivileged(circleId) || existing().createdBy == request.auth.uid)
+          && incoming().id == existing().id
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'phone', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(circleId) && isValidId(contactId)
+          && (isPrivileged(circleId) || existing().createdBy == request.auth.uid);
+      }
+
+      // --- Safe Zones (Geofences & Zone Alerts) ---
+      match /places/{placeId} {
+        allow get: if isValidId(circleId) && isValidId(placeId) && isCircleMember(circleId);
+        allow list: if isValidId(circleId) && isCircleMember(circleId);
+        allow create: if isVerified() && isValidId(circleId) && isValidId(placeId)
+          && isValidPlace(incoming(), placeId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isCircleMember(circleId);
+        allow update: if isVerified() && isValidId(circleId) && isValidId(placeId)
+          && isValidPlace(incoming(), placeId)
+          && isCircleMember(circleId)
+          && incoming().id == existing().id
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'address', 'lat', 'lng', 'radiusMeters',
+            'notifyOnEnter', 'notifyOnExit', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(circleId) && isValidId(placeId)
+          && (isPrivileged(circleId) || existing().createdBy == request.auth.uid);
+      }
+
+      // --- Family Events (Check-ins, Zone Enter/Exit Alerts, Status, SOS) ---
+      match /events/{eventId} {
+        allow get: if isValidId(circleId) && isValidId(eventId) && isCircleMember(circleId);
+        allow list: if isValidId(circleId) && isCircleMember(circleId);
+        allow create: if isVerified() && isValidId(circleId) && isValidId(eventId)
+          && isValidEvent(incoming(), eventId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().resolved == false
+          && incoming().createdAt == request.time
+          && isCircleMember(circleId);
+        allow update: if isVerified() && isValidId(circleId) && isValidId(eventId)
+          && isValidEvent(incoming(), eventId)
+          && isCircleMember(circleId)
+          && existing().resolved == false
+          && incoming().resolved == true
+          && (incoming().resolvedBy == request.auth.uid || isPrivileged(circleId))
+          && incoming().resolvedAt == request.time
+          && incoming().id == existing().id
+          && incoming().type == existing().type
+          && incoming().actorUid == existing().actorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'resolvedBy', 'resolvedAt']);
+        allow delete: if isVerified() && isValidId(circleId) && isValidId(eventId)
+          && (isPrivileged(circleId) || existing().actorUid == request.auth.uid);
+      }
+
+      // --- Admin Authorization Requests (Sign-out / Clear Location) ---
+      match /adminRequests/{requestId} {
+        allow get: if isValidId(circleId) && isValidId(requestId)
+          && (isCircleOwner(circleId) || (isCircleMember(circleId) && existing().requesterUid == request.auth.uid));
+        allow list: if isValidId(circleId)
+          && (isCircleOwner(circleId) || (isCircleMember(circleId) && resource.data.requesterUid == request.auth.uid));
+        allow create: if isVerified() && isValidId(circleId) && isValidId(requestId)
+          && isCircleMember(circleId)
+          && isValidAdminRequest(incoming(), requestId)
+          && incoming().requesterUid == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time;
+        allow update: if isVerified() && isValidId(circleId) && isValidId(requestId)
+          && isCircleOwner(circleId)
+          && isValidAdminRequest(incoming(), requestId)
+          && existing().status == 'pending'
+          && incoming().status in ['approved', 'rejected']
+          && incoming().decidedBy == request.auth.uid
+          && incoming().decidedAt == request.time
+          && incoming().id == existing().id
+          && incoming().type == existing().type
+          && incoming().requesterUid == existing().requesterUid
+          && incoming().requesterName == existing().requesterName
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt']);
+        allow delete: if isVerified() && isValidId(circleId) && isValidId(requestId)
+          && (isCircleOwner(circleId) || existing().requesterUid == request.auth.uid);
+      }
+
+      // --- Family Chat Messages ---
+      match /messages/{messageId} {
+        allow get: if isValidId(circleId) && isValidId(messageId) && isCircleMember(circleId);
+        allow list: if isValidId(circleId) && isCircleMember(circleId);
+        allow create: if isVerified() && isValidId(circleId) && isValidId(messageId)
+          && isCircleMember(circleId)
+          && isValidChatMessage(incoming(), messageId)
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(circleId) && isValidId(messageId)
+          && (isCircleOwner(circleId) || existing().senderUid == request.auth.uid);
+      }
+    }
+  }
+}

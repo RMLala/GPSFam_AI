@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil public minimal de l'utilisateur (sans PII email).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "activeCircleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "notificationsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Données personnelles privées (PII isolée).",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Lien d'appartenance utilisateur vers un cercle familial.",
+      "type": "object",
+      "properties": {
+        "circleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "circleName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["circleId", "circleName", "role", "joinedAt"]
+    },
+    "Circle": {
+      "title": "Circle",
+      "description": "Cercle familial partagé.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lockLocationSharing": { "type": "boolean" },
+        "preventMemberLeave": { "type": "boolean" },
+        "requireAdminForSignOut": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "inviteCode", "ownerId", "createdAt", "updatedAt"]
+    },
+    "CircleInvite": {
+      "title": "CircleInvite",
+      "description": "Code d'invitation exact permettant de rejoindre un cercle familial.",
+      "type": "object",
+      "properties": {
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "circleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "circleName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteCode", "circleId", "circleName", "ownerId", "createdAt"]
+    },
+    "CircleMember": {
+      "title": "CircleMember",
+      "description": "Membre d'un cercle familial et dernière position partagée.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "phoneNumber": { "type": "string", "maxLength": 30, "pattern": "^[+0-9 ()\\-]*$" },
+        "role": { "type": "string", "enum": ["owner", "co_admin", "member"] },
+        "color": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "joinCode": { "type": "string", "minLength": 6, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "sharingEnabled": { "type": "boolean" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "heading": { "type": "number" },
+        "batteryLevel": { "type": "number" },
+        "statusMessage": { "type": "string", "maxLength": 140 },
+        "ringRequestedAt": { "type": "string", "format": "date-time" },
+        "ringRequestedBy": { "type": "string", "maxLength": 80 },
+        "appLocked": { "type": "boolean" },
+        "appLockMessage": { "type": "string", "maxLength": 140 },
+        "pingRequestedAt": { "type": "string", "format": "date-time" },
+        "lastLocationAt": { "type": "string", "format": "date-time" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "color", "joinCode", "sharingEnabled", "joinedAt", "updatedAt"]
+    },
+    "CircleContact": {
+      "title": "CircleContact",
+      "description": "Numéro de secours officiel personnalisé ou contact utile ajouté au cercle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 2, "maxLength": 30, "pattern": "^[+0-9 ()\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "label", "phone", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SafeZone": {
+      "title": "SafeZone",
+      "description": "Zone sûre (geofence) avec alertes d'entrée et de sortie configurables.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "category": { "type": "string", "enum": ["home", "school", "work", "sport", "other"] },
+        "address": { "type": "string", "maxLength": 200 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "notifyOnEnter": { "type": "boolean" },
+        "notifyOnExit": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "lat", "lng", "radiusMeters", "notifyOnEnter", "notifyOnExit", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FamilyEvent": {
+      "title": "FamilyEvent",
+      "description": "Événement du cercle : check-in, entrée/sortie de zone, statut ou alerte SOS famille.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["checkin", "sos", "status", "zone_enter", "zone_exit"] },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "placeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "placeName": { "type": "string", "maxLength": 60 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "resolved": { "type": "boolean" },
+        "resolvedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "resolvedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "actorUid", "actorName", "message", "resolved", "createdAt"]
+    },
+    "AdminRequest": {
+      "title": "AdminRequest",
+      "description": "Demande d'autorisation envoyée à l'administrateur (déconnexion ou effacement de position).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["sign_out", "clear_location"] },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "decidedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "decidedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "requesterUid", "requesterName", "status", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message en temps réel du chat familial (texte, demande de position ou position partagée).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderColor": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "kind": { "type": "string", "enum": ["text", "where_are_you", "location_ping"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "targetUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "targetName": { "type": "string", "maxLength": 80 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "placeName": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderUid", "senderName", "senderColor", "kind", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil minimal de l'utilisateur (lecture/écriture réservées au propriétaire)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Informations personnelles sensibles (email), strictement isolées."
+    },
+    "/users/{userId}/memberships/{circleId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Liste des cercles rejoints par l'utilisateur."
+    },
+    "/circles/{circleId}": {
+      "schema": { "$ref": "#/entities/Circle" },
+      "description": "Cercle familial partagé (lecture réservée aux membres vérifiés)."
+    },
+    "/circleInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/CircleInvite" },
+      "description": "Index de code d'invitation exact (pas de listing autorisé)."
+    },
+    "/circles/{circleId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/CircleMember" },
+      "description": "Membres du cercle familial et dernière position partagée."
+    },
+    "/circles/{circleId}/emergencyNumbers/{contactId}": {
+      "schema": { "$ref": "#/entities/CircleContact" },
+      "description": "Numéros de secours officiels personnalisés par l'administrateur du cercle."
+    },
+    "/circles/{circleId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/CircleContact" },
+      "description": "Autres numéros de téléphone utiles affichés dans le module SOS."
+    },
+    "/circles/{circleId}/places/{placeId}": {
+      "schema": { "$ref": "#/entities/SafeZone" },
+      "description": "Zones sûres et paramètres d'alertes d'entrée/sortie."
+    },
+    "/circles/{circleId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/FamilyEvent" },
+      "description": "Check-ins, alertes de zones, statuts et alertes SOS famille."
+    },
+    "/circles/{circleId}/adminRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/AdminRequest" },
+      "description": "Demandes d'autorisation soumises à l'administrateur du cercle."
+    },
+    "/circles/{circleId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages du chat familial en temps réel."
+    }
+  }
+}

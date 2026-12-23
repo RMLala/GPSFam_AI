@@ -1,0 +1,6 @@
+{
+  "name": "GPSFamily",
+  "description": "Partage de localisation familial en temps réel, zones sûres avec alertes d'entrée et de sortie, itinéraires directs et alertes SOS du cercle familial.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
