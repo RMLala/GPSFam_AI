@@ -46,7 +46,10 @@
     "biometricAuthSupported": true,
     "androidKeystoreEncryption": true,
     "driveOAuthEnabled": false,
-    "nativeShareBackup": true
+    "nativeShareBackup": true,
+    "nativeGoogleAuthRequired": true,
+    "nativeGoogleAuthPlugin": "@codetrix-studio/capacitor-google-auth",
+    "googleWebClientIdSecret": "GOOGLE_WEB_CLIENT_ID"
   },
   "googleDriveArchive": {
     "autoUploadOnBuildSuccess": true,

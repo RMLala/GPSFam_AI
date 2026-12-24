@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import {
+  GoogleAuthProvider,
   RecaptchaVerifier,
   createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
@@ -18,6 +20,8 @@ import {
 import { auth, googleProvider } from '../lib/firebase';
 import { ensureUserProfile } from '../lib/familyService';
 import { BLUEPRINT_LIMITS, type UserProfile } from '../types';
+import { Capacitor } from '@capacitor/core';
+import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
 
 interface AuthContextValue {
   user: User | null;
@@ -113,6 +117,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
 
   useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      const webClientId = (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined)?.trim();
+      GoogleAuth.initialize({
+        ...(webClientId ? { clientId: webClientId } : {}),
+        scopes: ['profile', 'email'],
+        grantOfflineAccess: false,
+      }).catch((err) => console.error('GoogleAuth init error:', err));
+    }
+
     getRedirectResult(auth).catch((err) => {
       console.error('Redirect sign-in result error:', err);
     });
@@ -151,17 +164,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSigningIn(true);
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      if (Capacitor.isNativePlatform()) {
+        const googleUser = await GoogleAuth.signIn();
+        const idToken = googleUser?.authentication?.idToken;
+        if (!idToken) {
+          throw new Error('Impossible d’obtenir le jeton d’authentification Google.');
+        }
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user') {
+      const code = String((err as { code?: string | number })?.code ?? '');
+      const rawMsg = err instanceof Error ? err.message : String(err ?? '');
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === '12501' ||
+        rawMsg.includes('popup_closed_by_user') ||
+        rawMsg.toLowerCase().includes('canceled')
+      ) {
         setSigningIn(false);
         return;
       }
+      if (Capacitor.isNativePlatform() && (code === '10' || rawMsg.includes('10'))) {
+        setAuthError(
+          'Configuration Google Android incomplète (code 10). Ajoutez le secret GOOGLE_WEB_CLIENT_ID et l’empreinte SHA-1 de l’APK signé dans Firebase Console.'
+        );
+        return;
+      }
       try {
-        await signInWithRedirect(auth, googleProvider);
+        if (!Capacitor.isNativePlatform()) {
+          await signInWithRedirect(auth, googleProvider);
+        } else {
+          throw err;
+        }
       } catch (redirectErr: unknown) {
-        const mapped = mapAuthError(redirectErr, 'Connexion Google impossible sur cet appareil. Utilisez la connexion par e-mail ou téléphone.');
+        const mapped = mapAuthError(
+          redirectErr,
+          rawMsg || 'Connexion Google impossible. Veuillez réessayer.'
+        );
         setAuthError(mapped || null);
       }
     } finally {
@@ -337,6 +379,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await GoogleAuth.signOut();
+      } catch {
+        // ignore if user signed in via email/SMS
+      }
+    }
     await firebaseSignOut(auth);
   }, []);
 

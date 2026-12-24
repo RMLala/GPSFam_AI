@@ -37,6 +37,24 @@ jobs:
           assert 'assembleApi29Release' in workflow, 'Workflow must run assembleApi29Release'
           assert 'assembleDebug' not in workflow, 'Workflow must not build Debug APK'
           assert 'assembleApi23' not in workflow, 'Workflow must not build API23 APK'
+          assert 'npx cap sync android' in workflow, 'Workflow must run npx cap sync android to wire native plugins'
+
+          pkg = json.loads((root / 'package.json').read_text(encoding='utf-8'))
+          deps = {**pkg.get('dependencies', {}), **pkg.get('devDependencies', {})}
+          cap_majors = {
+              name: re.search(r'(\d+)', ver).group(1)
+              for name, ver in deps.items()
+              if name.startswith('@capacitor/') and re.search(r'(\d+)', ver)
+          }
+          assert len(set(cap_majors.values())) <= 1, f'Mismatched @capacitor/* major versions: {cap_majors}'
+
+          if cfg.get('security', {}).get('nativeGoogleAuthRequired'):
+              main_act = (root / 'android/app/src/main/java/com/gpsfamily/app/MainActivity.java').read_text(encoding='utf-8')
+              assert 'GoogleAuth' in main_act, 'Native GoogleAuth plugin must be registered in MainActivity.java'
+              auth_ctx = (root / 'src/context/AuthContext.tsx').read_text(encoding='utf-8')
+              assert 'signInWithCredential' in auth_ctx and 'GoogleAuthProvider.credential' in auth_ctx, (
+                  'AuthContext must authenticate native Google Sign-In via signInWithCredential'
+              )
 
           files = [
               p for p in root.rglob('*')

@@ -71,10 +71,34 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Build Web App
+        env:
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: npm run build
 
-      - name: Sync Capacitor Android assets
-        run: npx cap copy android
+      - name: Configure native Google Auth Web Client ID (if secret present)
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          if [ -z "$GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::warning title=Secret GOOGLE_WEB_CLIENT_ID manquant::Pour activer la connexion Google native sur l'APK Android, ajoute le secret GOOGLE_WEB_CLIENT_ID (ID client OAuth Web Firebase) dans https://github.com/organizations/RMLala/settings/secrets/actions et l'empreinte SHA-1 du keystore dans Firebase Console."
+          else
+            python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          cid = os.environ["GOOGLE_WEB_CLIENT_ID"].strip()
+          p = pathlib.Path("android/app/src/main/res/values/strings.xml")
+          tree = ET.parse(p)
+          root = tree.getroot()
+          node = root.find("./string[@name='server_client_id']")
+          if node is None:
+              node = ET.SubElement(root, "string", {"name": "server_client_id"})
+          node.text = cid
+          tree.write(p, encoding="utf-8", xml_declaration=True)
+          print("Injected server_client_id into Android strings.xml")
+          PY
+          fi
+
+      - name: Sync Capacitor Android plugins & web assets
+        run: npx cap sync android
 
       - name: Check release signing secrets (RMLala org secrets)
         env:
