@@ -1,0 +1,97 @@
+name: AppForge V3.1 compliance scan (individual mode)
+
+on:
+  pull_request:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: V3.1 Individual Mode & Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run AppForge V3.1 individual mode & compliance checks
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re
+
+          root = pathlib.Path('.')
+          cfg = json.loads((root / 'appforge-v3.json').read_text(encoding='utf-8'))
+          assert cfg['licenseMode'] == 'individual', f"licenseMode must be individual, got {cfg['licenseMode']}"
+          assert cfg['workspaceCollaborationEnabled'] is False, "workspaceCollaborationEnabled must be false"
+          assert cfg['ownerMasterEnabled'] is False, "ownerMasterEnabled must be false"
+          assert cfg['trial']['hours'] == 168 and cfg['trial']['days'] == 7, "Trial must be 168h / 7 days"
+
+          manifest = (root / 'android/app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
+          assert 'android:allowBackup="false"' in manifest, 'AndroidManifest must set allowBackup="false"'
+          assert 'android:usesCleartextTraffic="false"' in manifest, 'AndroidManifest must set usesCleartextTraffic="false"'
+
+          workflow = (root / '.github/workflows/android-build.yml').read_text(encoding='utf-8')
+          assert 'assembleApi29Release' in workflow, 'Workflow must run assembleApi29Release'
+          assert 'assembleDebug' not in workflow, 'Workflow must not build Debug APK'
+          assert 'assembleApi23' not in workflow, 'Workflow must not build API23 APK'
+
+          files = [
+              p for p in root.rglob('*')
+              if p.is_file()
+              and '.git' not in p.parts
+              and 'node_modules' not in p.parts
+              and 'build' not in p.parts
+              and 'dist' not in p.parts
+              and p.suffix.lower() in ('.js', '.ts', '.tsx', '.jsx', '.html', '.java', '.kt', '.json')
+              and p.stat().st_size < 1500000
+          ]
+          flags = []
+          patterns = {
+              'Drive OAuth integration to review': r'(?:drive\.googleapis\.com|googleapis\.com/auth/drive|GoogleSignIn)',
+              'PWA references to review': r'(?:serviceWorker\.register|manifest\.webmanifest)',
+              'Possible hardcoded credential to review': r'(?:ghp_[A-Za-z0-9]{20,}|AIza[A-Za-z0-9_-]{25,})',
+          }
+          for p in files:
+              data = p.read_text(encoding='utf-8', errors='replace')
+              for label, pattern in patterns.items():
+                  if re.search(pattern, data, re.I):
+                      flags.append((label, str(p)))
+
+          keystore_files = [
+              str(p) for p in root.rglob('*')
+              if p.is_file() and '.git' not in p.parts and 'node_modules' not in p.parts
+              and p.suffix.lower() in ('.jks', '.keystore')
+          ]
+          assert not keystore_files, f"Keystore files must never be committed: {keystore_files}"
+
+          lines = [
+              '# AppForge V3.1 (mode individuel) — audit',
+              '',
+              f'Files inspected: {len(files)}',
+              '- Mode de licence : `individual` (conforme)',
+              '- Essai standard : `168 h / 7 jours` (conforme)',
+              '- Cible Android : `assembleApi29Release` uniquement (conforme)',
+              '- Durcissement Manifest : `allowBackup=false`, `usesCleartextTraffic=false` (conforme)',
+              '- Aucun fichier `.jks`/`.keystore` dans le dépôt (conforme)',
+              '',
+              '## Points à vérifier manuellement',
+          ]
+          lines += [f'- {label}: `{path}`' for label, path in flags[:80]] or [
+              '- Aucun motif sensible détecté dans les sources'
+          ]
+          lines += [
+              '',
+              '## Non vérifié automatiquement par ce scan',
+              '- Accès effectif du dépôt aux 4 secrets org RMLala (`KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`)',
+              '- Recette sur appareil Android réel API 29+ et biométrie/PIN',
+              '- Validation fonctionnelle complète (Firebase, Google Maps, SOS, zones sûres)',
+              '',
+              'Reference: https://github.com/RMLala/android-template/blob/main/APPFORGE-STANDARD-V3.md',
+          ]
+          summary = '\n'.join(lines) + '\n'
+          pathlib.Path(os.environ['GITHUB_STEP_SUMMARY']).write_text(summary, encoding='utf-8')
+          print(summary)
+          PY

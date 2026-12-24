@@ -1,0 +1,56 @@
+{
+  "standard": "AppForge Studio V3.1",
+  "standardReference": "https://github.com/RMLala/android-template/blob/main/APPFORGE-STANDARD-V3.md",
+  "sourceRepository": "https://github.com/RMLala/appforg",
+  "productId": "GPSFAMILY",
+  "appName": "GPSFamily",
+  "applicationId": "com.gpsfamily.app",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "licenseMode": "individual",
+  "allowedPlans": ["monthly", "annual", "lifetime"],
+  "workspaceCollaborationEnabled": false,
+  "ownerMasterEnabled": false,
+  "trial": {
+    "hours": 168,
+    "days": 7,
+    "serverAuthoritative": true
+  },
+  "cloud": {
+    "licenseApiBase": "https://appforge-license-api.lalainaadclick.workers.dev",
+    "r2Enabled": false
+  },
+  "delivery": {
+    "androidTarget": "api29Release",
+    "gradleTask": "assembleApi29Release",
+    "minSdk": 29,
+    "compileSdk": 35,
+    "targetSdk": 35,
+    "buildDebugApk": false,
+    "buildApi23Apk": false,
+    "artifactName": "GPSFamily-API29-Release"
+  },
+  "signing": {
+    "secretsSource": "https://github.com/organizations/RMLala/settings/secrets/actions",
+    "requiredSecrets": [
+      "KEYSTORE_BASE64",
+      "KEY_ALIAS",
+      "KEYSTORE_PASSWORD",
+      "KEY_PASSWORD"
+    ]
+  },
+  "security": {
+    "allowBackup": false,
+    "usesCleartextTraffic": false,
+    "nativeSecurityPlugin": "AppForgeSecurity",
+    "biometricAuthSupported": true,
+    "androidKeystoreEncryption": true,
+    "driveOAuthEnabled": false,
+    "nativeShareBackup": true
+  },
+  "support": {
+    "signature": "AppForge Studio",
+    "origin": "Made in Madagascar",
+    "email": "lalainaadclick@gmail.com"
+  }
+}
