@@ -4,6 +4,7 @@ import { updateProfile } from 'firebase/auth';
 import {
   Bell,
   BellRing,
+  HelpCircle,
   Loader2,
   Lock,
   MapPin,
@@ -29,6 +30,7 @@ import { AlertsPanel } from './components/AlertsPanel';
 import { ChatPanel } from './components/ChatPanel';
 import { CirclePanel } from './components/CirclePanel';
 import { SosModal } from './components/SosModal';
+import { GuideAboutModal, type GuideAboutTab } from './components/GuideAboutModal';
 import {
   clearMemberGpsPing,
   clearMemberLocation,
@@ -158,6 +160,8 @@ function Workspace() {
   const [localCoords, setLocalCoords] = useState<LatLngPoint | null>(null);
 
   const [sosModalOpen, setSosModalOpen] = useState(false);
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
+  const [guideInitialTab, setGuideInitialTab] = useState<GuideAboutTab>('guide');
   const [toasts, setToasts] = useState<AppToast[]>([]);
   const [notificationPermission, setNotificationPermission] = useState<
     NotificationPermission | 'unsupported'
@@ -1341,6 +1345,10 @@ function Workspace() {
               }
             }}
             onSignOut={signOut}
+            onOpenGuide={(tab) => {
+              setGuideInitialTab(tab);
+              setGuideModalOpen(true);
+            }}
           />
         );
     }
@@ -1395,6 +1403,18 @@ function Workspace() {
 
           <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton compact />
+            <button
+              type="button"
+              onClick={() => {
+                setGuideInitialTab('guide');
+                setGuideModalOpen(true);
+              }}
+              aria-label="Guide utilisateur et À propos"
+              title="Guide & À propos"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-[#0B6E75] hover:border-[#0B6E75]/40 transition-colors shrink-0 cursor-pointer"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => setSosModalOpen(true)}
@@ -1608,6 +1628,15 @@ function Workspace() {
           currentUid={user.uid}
           emergencyNumbers={emergencyNumbers}
           extraContacts={extraContacts}
+        />
+
+        <GuideAboutModal
+          isOpen={guideModalOpen}
+          initialTab={guideInitialTab}
+          onClose={() => setGuideModalOpen(false)}
+          circleName={circle?.name ?? null}
+          userEmail={user.email}
+          isSignedIn
         />
 
         {/* Remote App Lock Overlay (non-owner only; SOS stays accessible) */}

@@ -2,12 +2,14 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import {
   RecaptchaVerifier,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
   updateProfile,
   type ConfirmationResult,
@@ -111,6 +113,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
 
   useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      console.error('Redirect sign-in result error:', err);
+    });
+
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       const verified = isUserVerified(nextUser);
@@ -147,8 +153,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
-      const mapped = mapAuthError(err, 'Connexion impossible pour le moment. Veuillez réessayer.');
-      setAuthError(mapped || null);
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user') {
+        setSigningIn(false);
+        return;
+      }
+      try {
+        await signInWithRedirect(auth, googleProvider);
+      } catch (redirectErr: unknown) {
+        const mapped = mapAuthError(redirectErr, 'Connexion Google impossible sur cet appareil. Utilisez la connexion par e-mail ou téléphone.');
+        setAuthError(mapped || null);
+      }
     } finally {
       setSigningIn(false);
     }

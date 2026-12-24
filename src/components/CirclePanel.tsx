@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   BellRing,
+  BookOpen,
   Check,
   Copy,
+  Info,
   KeyRound,
   LocateFixed,
   Lock,
@@ -18,6 +20,9 @@ import {
   Users,
 } from 'lucide-react';
 import { getInitials } from '../lib/geo';
+import { APPFORGE_V3_CONFIG } from '../lib/appforgeConfig';
+import { InfoTip } from './InfoTip';
+import type { GuideAboutTab } from './GuideAboutModal';
 import {
   DEFAULT_EMERGENCY_NUMBERS,
   type AdminRequest,
@@ -66,6 +71,7 @@ interface Props {
   onRequestMemberGpsPing: (memberUid: string) => Promise<void>;
   onClearMyLocation: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  onOpenGuide?: (tab: GuideAboutTab) => void;
 }
 
 export function CirclePanel({
@@ -102,6 +108,7 @@ export function CirclePanel({
   onRequestMemberGpsPing,
   onClearMyLocation,
   onSignOut,
+  onOpenGuide,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [actionMode, setActionMode] = useState<'none' | 'create' | 'join' | 'rename'>('none');
@@ -780,8 +787,13 @@ export function CirclePanel({
           {/* Lock location sharing toggle */}
           <label className="flex items-start justify-between gap-3 cursor-pointer">
             <div>
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
                 Fixer la localisation des membres
+                <InfoTip
+                  label="Fixer la localisation"
+                  content="Empêche les autres membres de couper leur partage GPS ou d’effacer leur position sans votre validation."
+                  align="left"
+                />
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
                 Empêche les membres de couper le partage GPS ou d’effacer leur position.
@@ -800,8 +812,13 @@ export function CirclePanel({
           {/* Prevent member leave toggle */}
           <label className="flex items-start justify-between gap-3 cursor-pointer">
             <div>
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
                 Ne pas autoriser les membres à quitter le cercle
+                <InfoTip
+                  label="Interdire le départ"
+                  content="Retire le bouton « Quitter le cercle » pour les membres standards. Vous seul pouvez retirer un membre."
+                  align="left"
+                />
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
                 Seul l’administrateur peut retirer un membre.
@@ -820,8 +837,13 @@ export function CirclePanel({
           {/* Require admin approval for sign-out toggle */}
           <label className="flex items-start justify-between gap-3 cursor-pointer">
             <div>
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
                 Autorisation admin requise pour se déconnecter
+                <InfoTip
+                  label="Déconnexion encadrée"
+                  content="Lorsqu’un membre souhaite se déconnecter, une demande arrive ici. Il ne pourra fermer sa session qu’après votre accord."
+                  align="left"
+                />
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
                 Les membres devront envoyer une demande avant d’utiliser « Se déconnecter » dans l’application.
@@ -883,8 +905,13 @@ export function CirclePanel({
           {/* Customizable Official Emergency Numbers */}
           <div className="pt-3 border-t border-slate-200 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
                 Secours officiels (SOS)
+                <InfoTip
+                  label="Secours officiels"
+                  content="Adaptez ces numéros à votre pays (ex. 117 Police, 118 Pompiers à Madagascar ou 112 en Europe). Ils s’affichent dans l’écran Alerte SOS."
+                  align="left"
+                />
               </p>
               <button
                 type="button"
@@ -1155,6 +1182,32 @@ export function CirclePanel({
             Se déconnecter
           </button>
         )}
+        {/* Compact Version, Guide & About Footer */}
+        <div className="pt-3 mt-1 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span className="font-mono tabular-nums">
+            v{APPFORGE_V3_CONFIG.version} (build {APPFORGE_V3_CONFIG.versionCode})
+          </span>
+          {onOpenGuide && (
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onOpenGuide('guide')}
+                className="inline-flex items-center gap-1 font-semibold text-[#0B6E75] hover:underline cursor-pointer"
+              >
+                <BookOpen className="w-3 h-3" />
+                Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenGuide('about')}
+                className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-slate-900 hover:underline cursor-pointer"
+              >
+                <Info className="w-3 h-3" />
+                À propos
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

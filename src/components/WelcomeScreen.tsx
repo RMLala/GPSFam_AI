@@ -13,6 +13,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { BrandIcon } from './BrandIcon';
 import { PWAInstallButton } from './PWAInstallButton';
+import { GuideAboutModal, type GuideAboutTab } from './GuideAboutModal';
+import { APPFORGE_V3_CONFIG } from '../lib/appforgeConfig';
 
 const HERO_IMAGE_URL = '/src/assets/images/gpsfamily_hero_welcome_1798028039303.jpg';
 
@@ -46,6 +48,8 @@ export function WelcomeScreen() {
   const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideTab, setGuideTab] = useState<GuideAboutTab>('guide');
 
   const handleChannelChange = (channel: 'phone' | 'email') => {
     setAltChannel(channel);
@@ -513,9 +517,36 @@ export function WelcomeScreen() {
             <Lock className="w-3.5 h-3.5" />
             GPSFamily · Données privées et partage sous contrôle explicite
           </span>
-          <span>Propulsé par Google Maps Platform</span>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setGuideTab('guide');
+                setGuideOpen(true);
+              }}
+              className="font-semibold text-[#0B6E75] hover:underline cursor-pointer"
+            >
+              Guide utilisateur
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setGuideTab('about');
+                setGuideOpen(true);
+              }}
+              className="font-mono tabular-nums text-slate-500 hover:text-slate-900 hover:underline cursor-pointer"
+            >
+              v{APPFORGE_V3_CONFIG.version} · À propos
+            </button>
+          </div>
         </div>
       </footer>
+
+      <GuideAboutModal
+        isOpen={guideOpen}
+        initialTab={guideTab}
+        onClose={() => setGuideOpen(false)}
+      />
     </div>
   );
 }
